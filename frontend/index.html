@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mental health score predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f7;--card:#fff;--ink:#1b2250;--mute:#596087;--line:#c9cee0;--sleep:#4b4fb3;--study:#1f8a7a;--screen:#e0567a;--move:#e8a23a;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#12152b;--card:#1b1f3a;--ink:#eceefa;--mute:#a7acd0;--line:#3a406a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:32px 16px}
+h1{font-size:clamp(2rem,7vw,3.2rem);line-height:1.05;margin:0 0 8px;font-weight:800}
+p{color:var(--mute);margin:0 0 24px}
+fieldset{border:0;background:var(--card);border-radius:12px;padding:20px;margin:0 0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+legend{float:left;font-weight:600;font-size:1.2rem;grid-column:1/-1;width:100%}
+label{display:grid;gap:4px;font-size:.9rem;color:var(--mute)}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
+:focus-visible{outline:3px solid var(--screen);outline-offset:2px}
+button{background:var(--ink);color:var(--bg);border:0;font-weight:600;padding:14px;cursor:pointer}
+button:disabled{opacity:.6}
+.day{grid-column:1/-1}
+#bar{display:flex;height:28px;border-radius:6px;overflow:hidden;background:var(--line)}
+#bar i{display:block}
+#key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.85rem;margin-top:6px}
+#key b{display:inline-block;width:10px;height:10px;margin-right:5px}
+#out{margin-top:20px;text-align:center}
+#out strong{display:block;font-size:4.5rem;line-height:1.1}
+</style>
+</head>
+<body>
+<main>
+<h1>How is your day shaping your mind?</h1>
+<p>Enter your habits to get a predicted mental health score. It’s a model’s estimate, not a diagnosis.</p>
+<form id="f">
+<fieldset><legend>About you</legend>
+<label>Age<input name="Age" type="number" min="1" max="120" required></label>
+<label>Gender<select name="Gender" data-o="Female|Male" required></select></label>
+<label>Country<select name="Country" data-o="Australia|Canada|France|Germany|India|Mexico|Spain|Turkey|UK|USA|Other" required></select></label>
+<label>Academic level<select name="Academic_Level" data-o="High School|Undergraduate|Graduate" required></select></label>
+<label>Stress level<select name="Stress_Level" data-o="Low|Medium|High|Very High" required></select></label>
+</fieldset>
+<fieldset><legend>Social media</legend>
+<label>Most used platform<select name="Most_Used_Platform" data-o="Facebook|Instagram|KakaoTalk|LINE|LinkedIn|Snapchat|TikTok|Twitter|VKontakte|WeChat|WhatsApp|YouTube" required></select></label>
+<label>Main purpose<select name="Purpose_Of_Use" data-o="Education|Entertainment|Networking|News" required></select></label>
+<label>Phone unlocks per day<input name="Daily_Unlocks" type="number" min="0" step="1" required></label>
+</fieldset>
+<fieldset><legend>Your day, in hours</legend>
+<label>Sleep<input name="Sleep_Hours_Per_Night" type="number" min="0" max="24" step="0.1" required></label>
+<label>Study<input name="Study_Hours" type="number" min="0" max="24" step="0.1" required></label>
+<label>Social media use<input name="Avg_Daily_Usage_Hours" type="number" min="0" max="24" step="0.1" required></label>
+<label>Physical activity<input name="Physical_Activity_Hours" type="number" min="0" max="24" step="0.1" required></label>
+<div class="day"><div id="bar" aria-hidden="true"></div><div id="key"></div></div>
+</fieldset>
+<button>Predict score</button>
+</form>
+<div id="out" role="status"></div>
+</main>
+<script src="config.js"></script>
+<script>
+const f=document.getElementById('f'),out=document.getElementById('out'),btn=f.querySelector('button');
+f.querySelectorAll('select').forEach(s=>{s.add(new Option('Choose one',''));s.dataset.o.split('|').forEach(v=>s.add(new Option(v)))});
+const parts=[['Sleep_Hours_Per_Night','Sleep','sleep'],['Study_Hours','Study','study'],['Avg_Daily_Usage_Hours','Social media','screen'],['Physical_Activity_Hours','Activity','move']];
+function draw(){
+  let total=0;
+  const v=parts.map(([n])=>{const x=+f.elements[n].value||0;total+=x;return x});
+  document.getElementById('bar').innerHTML=parts.map((p,i)=>`<i style="width:${v[i]/Math.max(24,total)*100}%;background:var(--${p[2]})"></i>`).join('');
+  document.getElementById('key').innerHTML=parts.map(p=>`<span><b style="background:var(--${p[2]})"></b>${p[1]}</span>`).join('')+`<span>${+total.toFixed(1)} of 24 hours${total>24?' (over a full day, check your entries)':''}</span>`;
+}
+f.addEventListener('input',()=>{draw();out.textContent=''});
+draw();
+f.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(f));
+  f.querySelectorAll('input').forEach(i=>data[i.name]=Number(i.value));
+  btn.disabled=true;out.textContent='Predicting…';
+  try{
+    const r=await fetch(window.API_URL+'/api/v1/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    if(!r.ok)throw new Error(r.status===422?'Check your entries and try again.':'The server could not make a prediction. Check the backend terminal.');
+    const {predicted_score}=await r.json();
+    out.innerHTML=`<strong>${predicted_score.toFixed(1)}</strong>Predicted mental health score`;
+  }catch(err){
+    out.textContent=err instanceof TypeError?'Can’t reach the server. If it was idle, wait a minute and try again.':err.message;
+  }finally{btn.disabled=false;out.scrollIntoView({block:'nearest'})}
+});
+</script>
+</body>
+</html>
